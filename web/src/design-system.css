@@ -121,8 +121,8 @@
 .zp-source-link { display: flex; gap: 12px; align-items: center; color: var(--zp-brand-strong); font-size: 15px; font-weight: 500; margin-top: 32px; }
 .zp-source-card:hover, .zp-source-card.is-dragging { background: var(--zp-hover); border-color: var(--zp-brand); transform: translateY(-3px); }
 .zp-background-confirm { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(260px, 1fr); gap: 24px; align-items: center; background: white; padding: 16px; border: 1px solid var(--zp-border); border-radius: 30px; margin: 24px auto 0; max-width: 1136px; }
-.zp-background-preview { display: flex; align-items: center; justify-content: center; height: clamp(440px, 66vh, 760px); background: #fafafa; border-radius: 18px; overflow: hidden; padding: 0; }
-.zp-background-preview img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; border-radius: 10px; }
+.zp-background-preview { display: flex; align-items: center; justify-content: center; height: clamp(440px, 66vh, 760px); min-width: 0; padding: 0; }
+.zp-background-preview img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; border-radius: 18px; }
 .zp-background-actions { padding-right: 16px; }
 .zp-background-actions > p { margin-top: 16px; color: var(--zp-muted); font-size: 14px; line-height: 1.8; max-width: 310px; }
 .zp-background-actions > .zp-button-primary { margin-top: 28px; }
@@ -222,7 +222,7 @@
   .zp-background-page.is-confirmed .zp-type-badge { margin-top: 10px; }
   .zp-background-page.is-confirmed .zp-background-confirm { flex: 1; min-height: 290px; max-height: 720px; width: 100%; margin-top: 16px; align-items: stretch; }
   .zp-background-page.is-confirmed .zp-background-preview { height: 100%; min-height: 0; }
-  .zp-background-page.is-confirmed .zp-background-preview img { width: 100%; height: 100%; }
+  .zp-background-page.is-confirmed .zp-background-preview img { width: auto; height: auto; }
   .zp-background-page.is-confirmed .zp-background-actions { align-self: center; }
   .zp-background-page.is-confirmed > .zp-home-hint { flex-shrink: 0; margin-top: 10px; }
 }

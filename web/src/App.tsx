@@ -146,6 +146,9 @@ export default function App() {
     finally { setGalleryLoading(false); }
   }, []);
   useEffect(() => { void loadTypes(); void loadGallery(); }, [loadTypes, loadGallery]);
+  useEffect(() => {
+    if (galleryOpen) void loadGallery();
+  }, [galleryOpen, loadGallery]);
 
   useEffect(() => {
     fetchDefaultCopy().then(setDefaultCopy).catch(() => {});
@@ -231,8 +234,8 @@ export default function App() {
       undoStack.current = [];
       redoStack.current = [];
       syncUndoFlags();
-    } catch {
-      setError("背景上传失败，请重试。");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "背景上传失败，请重试。");
     } finally { setUploadingBg(false); }
   };
 
@@ -402,6 +405,7 @@ export default function App() {
               <div className="zp-editor-toolbar"><button className="zp-editor-template" onClick={() => goStep(3)}><ArrowLeft size={16} />更换模板</button><button className="zp-button zp-button-primary" disabled={downloading} onClick={handleDownload}><Download size={18} />{downloading ? '正在生成…' : '下载海报'}</button></div>
               <div className="min-h-0 flex-1">
                 <PosterCanvas
+                  backgroundWindow={activeTemplate.background_window}
                   bgUrl={bg?.url ?? null}
                   overlayUrl={overlayUrl}
                   transform={transform}
@@ -456,7 +460,7 @@ function MiniUpload({
     <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async e => {
       const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
       setBusy(true); setError(null);
-      try { onChange(await uploadFile(file)); } catch { setError('上传失败，请重试。'); } finally { setBusy(false); }
+      try { onChange(await uploadFile(file)); } catch (error) { setError(error instanceof Error ? error.message : '上传失败，请重试。'); } finally { setBusy(false); }
     }} />
     <div className="zp-editor-replace"><button className="zp-button zp-button-secondary" disabled={busy} onClick={() => input.current?.click()}><Upload size={16} />{busy ? '上传中…' : value ? `更换${label}` : `上传${label}`}</button>{value && <button className="zp-button zp-button-secondary" disabled={busy} onClick={() => onChange(null)}><X size={16} />移除</button>}</div>
     {error && <p role="alert" className="zp-upload-error">{error}</p>}

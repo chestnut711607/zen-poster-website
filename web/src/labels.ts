@@ -1,5 +1,8 @@
 // 字段标签与输入规则，与 Streamlit 版 main.py 保持一致
 export const FIELD_LABELS: Record<string, string> = {
+  fixed_text1_tip_0: "二维码预约说明",
+  fixed_text1_tip_1: "底部活动说明（双语）",
+  fixed_text2_tip_0: "底部活动说明",
   title_text_cn: "中文主标题",
   title_text_eg: "英文副标题",
   title_text_mm1: "居中主标题(CN)",

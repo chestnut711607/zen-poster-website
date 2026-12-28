@@ -1,4 +1,4 @@
-fastapi
-uvicorn[standard]
-pillow
-python-multipart
+fastapi==0.141.1
+uvicorn==0.53.0
+pillow==12.3.0
+python-multipart==0.0.32

@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import tempfile
+import time
 import urllib.parse
 import uuid
 import zipfile
 from functools import lru_cache
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Annotated
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
@@ -23,11 +26,16 @@ from PIL import Image, ImageOps
 
 from config import DEFAULT_COPY_DATA, TEMPLATE_MASTER_CONFIG, TEMPLATE_TYPES
 from poster import get_font_cache, paint_poster
+from background_mask import template_background
 
 ROOT = Path(__file__).resolve().parent
 BG_DIR = ROOT / "assets" / "backgrounds"
 UPLOAD_DIR = Path(tempfile.gettempdir()) / "zen_poster_uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
+# A template grid requests several full-resolution photos at once.
+IMAGE_SLOTS = BoundedSemaphore(2)
+MAX_UPLOAD_BYTES = 32 * 1024 * 1024
+UPLOAD_TTL = 24 * 60 * 60
 
 app = FastAPI(title="Zen Poster API", version="0.1.0")
 
@@ -88,6 +96,7 @@ def templates(type_name: Annotated[str | None, Query(alias="type")] = None) -> l
             "bg_img": TEMPLATE_MASTER_CONFIG[name].get("bg_img"),
             "include": TEMPLATE_MASTER_CONFIG[name].get("include", []),
             "field_defaults": TEMPLATE_MASTER_CONFIG[name].get("field_defaults", {}),
+            "background_window": template_background(TEMPLATE_MASTER_CONFIG[name], ROOT)[1],
         }
         for name in names
         if name in TEMPLATE_MASTER_CONFIG
@@ -143,7 +152,9 @@ def thumbnail(name: str) -> Response:
         raise HTTPException(status_code=400, detail="非法文件名")
     if not (BG_DIR / name).is_file():
         raise HTTPException(status_code=404, detail="文件不存在")
-    return Response(content=_thumb_bytes(name), media_type="image/jpeg",
+    with IMAGE_SLOTS:
+        thumbnail_bytes = _thumb_bytes(name)
+    return Response(content=thumbnail_bytes, media_type="image/jpeg",
                     headers={"Cache-Control": "private, max-age=86400"})
 
 
@@ -204,13 +215,31 @@ _UPLOAD_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
 @app.post("/api/upload")
-async def upload(file: UploadFile = File(...)) -> dict:
+def upload(file: UploadFile = File(...)) -> dict:
     """上传一次，后续渲染用返回的 id 引用，避免逐字预览时重复传图。"""
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in _UPLOAD_EXTS:
         raise HTTPException(status_code=400, detail="仅支持 JPG / PNG / WebP")
+    if file.size is None or file.size > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="图片不能超过 32 MB")
+    try:
+        with Image.open(file.file, formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > 50_000_000:
+                raise HTTPException(status_code=413, detail="图片不能超过 5000 万像素")
+            image.verify()
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(status_code=400, detail="无法读取图片") from exc
+    cutoff = time.time() - UPLOAD_TTL
+    for path in UPLOAD_DIR.iterdir():
+        try:
+            if path.suffix in _UPLOAD_EXTS and path.stat().st_mtime < cutoff:
+                path.unlink()
+        except FileNotFoundError:
+            continue  # Another request removed this expired file.
     file_id = f"{uuid.uuid4().hex}{suffix}"
-    (UPLOAD_DIR / file_id).write_bytes(await file.read())
+    file.file.seek(0)
+    with (UPLOAD_DIR / file_id).open("xb") as target:
+        shutil.copyfileobj(file.file, target)
     return {"id": file_id}
 
 
@@ -229,7 +258,7 @@ def _resolve_ref(kind: str, ref: str | None) -> str | None:
 
 # ---------------------------------------------------------------- 渲染
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=32)
 def _render_cached(template_name: str, data_tuple: tuple, bg_path: str | None,
                    logo_path: str | None, qr_path: str | None,
                    transform_tuple: tuple, width: int, fmt: str,
@@ -291,10 +320,17 @@ def render(
     width = max(135, min(1080, int(width)))
     fmt = "jpeg" if format == "jpeg" else "png"
 
-    payload = _render_cached(
-        template_name, tuple(sorted(data.items())), bg_path, logo_path, qr_path,
-        tuple(sorted(transform.items())), width, fmt, overlay_only,
-    )
+    with IMAGE_SLOTS:
+        payload = _render_cached(
+            template_name, tuple(sorted(data.items())), bg_path, logo_path, qr_path,
+            tuple(sorted(transform.items())), width, fmt, overlay_only,
+        )
     media = "image/jpeg" if fmt == "jpeg" else "image/png"
     return Response(content=payload, media_type=media,
                     headers={"Cache-Control": "private, max-age=3600"})
+
+
+# 生产构建与 API 同源。根路径必须最后挂载，以免拦截 API 和图库。
+WEB_DIST = ROOT / "web" / "dist"
+if (WEB_DIST / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

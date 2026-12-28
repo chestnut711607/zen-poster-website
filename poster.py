@@ -2,6 +2,7 @@
 import functools
 import logging
 import os
+from background_mask import template_background
 
 try:
     import streamlit as st
@@ -287,10 +288,25 @@ def background_image(source):
     return ImageOps.exif_transpose(Image.open(source)).convert('RGBA')
 
 
-def render_background(source, transform=None, size=(1080, 1920)):
+def constrain_background(transform, image_size, window, size=(1080, 1920)):
+    base = max(size[0] / image_size[0], size[1] / image_size[1])
+    minimum = max(window["width"] / image_size[0], window["height"] / image_size[1]) / base
+    if not window.get("allow_shrink"):
+        minimum = max(1, minimum)
+    zoom = max(minimum, min(5, float(transform.get("scale", 1))))
+    w, h = image_size[0] * base * zoom, image_size[1] * base * zoom
+    left, top = (size[0] - w) / 2, (size[1] - h) / 2
+    x = max(window["x"] + window["width"] - w - left, min(window["x"] - left, float(transform.get("x", 0))))
+    y = max(window["y"] + window["height"] - h - top, min(window["y"] - top, float(transform.get("y", 0))))
+    return {"scale": zoom, "x": x, "y": y}
+
+
+def render_background(source, transform=None, size=(1080, 1920), window=None):
     img = background_image(source)
     transform = transform or {}
-    zoom = max(0.2, min(5.0, float(transform.get('scale', 1))))
+    if window:
+        transform = constrain_background(transform, img.size, window, size)
+    zoom = max(0.0001, min(5.0, float(transform.get('scale', 1))))
     ratio = max(size[0] / img.width, size[1] / img.height) * zoom
     width, height = img.width * ratio, img.height * ratio
     x = (size[0] - width) / 2 + float(transform.get('x', 0))
@@ -307,33 +323,29 @@ def render_background(source, transform=None, size=(1080, 1920)):
 def paint_poster(name, cfg, up_bg, up_logo, up_qr, data, font_cache, font_dir: str | None = None,
                  bg_transform=None, transparent_background=False):
     path = _poster_font_dir(font_dir)
-    bg_rel = (cfg.get("bg_img") or "").strip()
-    bg_file = os.path.join(path, bg_rel) if bg_rel else ""
     canvas_size = (1080, 1920)
-    if transparent_background:
-        canvas = Image.new('RGBA', canvas_size, (0, 0, 0, 0))
-    elif up_bg:
+    decoration, photo_window = template_background(cfg, path)
+    if up_bg and not transparent_background:
         try:
-            canvas = render_background(up_bg, bg_transform, canvas_size)
+            canvas = render_background(up_bg, bg_transform, canvas_size, photo_window)
         except Exception:
             canvas = Image.new("RGBA", canvas_size, (255, 255, 255, 255))
+        # Match the browser: background first, then the same transparent text/mask layer.
+        overlay = paint_poster(name, cfg, None, up_logo, up_qr, data, font_cache,
+                               font_dir=font_dir, transparent_background=True)
+        canvas.alpha_composite(overlay)
+        return canvas
+    if transparent_background:
+        canvas = Image.new('RGBA', canvas_size, (0, 0, 0, 0))
     else:
         if is_cert_template(name):
             # 无用户底图时：浅灰蓝底 + 深色字，便于类型页/选模版预览（非用户提供的参考图）
             canvas = Image.new("RGBA", canvas_size, (236, 242, 248, 255))
         else:
             canvas = Image.new("RGBA", canvas_size, (255, 255, 255, 255))
-    # 装饰层（含认证证书 bg_cert*.png）：画在用户背景之上，RGBA 透明区域可透出下层
-    if bg_file and os.path.exists(bg_file):
-        try:
-            decoration = Image.open(bg_file).convert("RGBA")
-            if decoration.size != canvas_size:
-                decoration = decoration.resize(canvas_size, Image.Resampling.LANCZOS)
-            # 用 alpha_composite（source-over）而非 paste(遮罩)：后者在透明画布上会把
-            # 半透明蒙版的 alpha 再乘一次，导致编辑页 overlay 的白色渐变蒙版明显变淡发灰
-            canvas.alpha_composite(decoration)
-        except Exception:
-            logger.debug("装饰层加载失败: %s", bg_file, exc_info=True)
+    # Use the same normalized mask for preview and export.
+    if decoration is not None:
+        canvas.alpha_composite(decoration)
     draw = ImageDraw.Draw(canvas)
     color = cfg["color"]
     anchor = cfg["align"]
@@ -626,9 +638,9 @@ def paint_poster(name, cfg, up_bg, up_logo, up_qr, data, font_cache, font_dir: s
             canvas.paste(q_img, q_pos, q_img)
         except Exception: pass
     for item in cfg.get("fixed_text1", []):
-        draw.text(item["pos"], item["content"], font=f_qr_text, fill=color, anchor=anchor)
+        draw.text(item["pos"], data.get(item.get("key"), item["content"]), font=f_qr_text, fill=color, anchor=anchor)
     for item in cfg.get("fixed_text2", []):
-        draw.text(item["pos"], item["content"], font=f_qr_text, fill=color, anchor=anchor)
+        draw.text(item["pos"], data.get(item.get("key"), item["content"]), font=f_qr_text, fill=color, anchor=anchor)
     return canvas
 
 def _preview_copy_tuple(p_data: dict) -> tuple[tuple[str, str], ...]:

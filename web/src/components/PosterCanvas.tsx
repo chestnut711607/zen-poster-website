@@ -2,7 +2,7 @@
 // 移植自 Streamlit 版 image_editor/index.html，交互与参数（bg_transform）完全一致。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Minus, Plus, Undo2, Redo2 } from "lucide-react";
-import type { Transform } from "@/api";
+import type { BackgroundWindow, Transform } from "@/api";
 
 const CANVAS_W = 1080;
 const CANVAS_H = 1920;
@@ -20,6 +20,7 @@ type DragState = {
 };
 
 export type PosterCanvasProps = {
+  backgroundWindow?: BackgroundWindow | null;
   bgUrl: string | null;
   overlayUrl: string | null;
   transform: Transform;
@@ -48,6 +49,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 export default function PosterCanvas({
   bgUrl,
+  backgroundWindow,
   overlayUrl,
   transform,
   editing,
@@ -139,23 +141,34 @@ export default function PosterCanvas({
     return { x: (CANVAS_W - w) / 2 + t.x, y: (CANVAS_H - h) / 2 + t.y, w, h };
   }, []);
 
-  /** 约束位置：任何方向都不允许露出画布白边。
-   *  注意 t.x/t.y 是相对「居中位置」的偏移（与后端 render_background 一致），
-   *  因此可移动范围是 ±(图尺寸-画布尺寸)/2；某方向等宽/高时该方向锁死。 */
+  /** Cover the visible photo window; offsets remain relative to the full poster center. */
   const clampToCover = useCallback((t: Transform): Transform => {
     const img = bgImgRef.current;
     if (!img) return t;
-    const ratio = Math.max(CANVAS_W / img.naturalWidth, CANVAS_H / img.naturalHeight) * t.scale;
-    const w = img.naturalWidth * ratio;
-    const h = img.naturalHeight * ratio;
-    const rangeX = Math.max(0, (w - CANVAS_W) / 2);
-    const rangeY = Math.max(0, (h - CANVAS_H) / 2);
+    const window = backgroundWindow ?? { x: 0, y: 0, width: CANVAS_W, height: CANVAS_H, allow_shrink: false };
+    const base = Math.max(CANVAS_W / img.naturalWidth, CANVAS_H / img.naturalHeight);
+    const minimum = window.allow_shrink
+      ? Math.max(window.width / img.naturalWidth, window.height / img.naturalHeight) / base : 1;
+    const zoom = Math.max(minimum, Math.min(5, t.scale));
+    const w = img.naturalWidth * base * zoom;
+    const h = img.naturalHeight * base * zoom;
+    const left = (CANVAS_W - w) / 2;
+    const top = (CANVAS_H - h) / 2;
     return {
-      scale: t.scale,
-      x: Math.max(-rangeX, Math.min(rangeX, t.x)),
-      y: Math.max(-rangeY, Math.min(rangeY, t.y)),
+      scale: zoom,
+      x: Math.max(window.x + window.width - w - left, Math.min(window.x - left, t.x)),
+      y: Math.max(window.y + window.height - h - top, Math.min(window.y - top, t.y)),
     };
-  }, []);
+  }, [backgroundWindow]);
+
+  // Normalize saved transforms when a different template/window or image is loaded.
+  useEffect(() => {
+    if (!bgImgRef.current) return;
+    const next = clampToCover(transform);
+    if (Math.abs(next.scale - transform.scale) > 1e-8 || Math.abs(next.x - transform.x) > 1e-8 || Math.abs(next.y - transform.y) > 1e-8) {
+      onTransformChange(next);
+    }
+  }, [clampToCover, ready, transform, onTransformChange]);
 
   // 重绘画布
   useEffect(() => {
@@ -287,8 +300,8 @@ export default function PosterCanvas({
       const sy = drag.corner.includes("s") ? 1 : -1;
       const { w, h } = drag.bounds;
       const change = ((sx * dx * w + sy * dy * h) / (w ** 2 + h ** 2)) * 2;
-      // 缩放下限 1 倍：再小图片就铺不满画布，必然露白边
-      const next = Math.max(1, Math.min(5, drag.initial.scale * (1 + change)));
+      // The template photo window determines the minimum scale.
+      const next = Math.max(0.0001, Math.min(5, drag.initial.scale * (1 + change)));
       onTransformChange(clampToCover({ ...drag.initial, scale: next }));
     } else {
       onTransformChange(

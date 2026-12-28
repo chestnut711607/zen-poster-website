@@ -125,7 +125,7 @@ DEFAULT_COPY_DATA = {
 
     # 左下角二维码说明（C4–C6 共用）
     "course_qr_tip_cn": "扫码预约\nScan QR code\nto reserve",
-    "course_qr_tip_eg": "公益活动\nPublic benefit\nactivities",
+    "course_qr_tip_eg": "公益活动\nCharity events",
 
     # ── 认证证书型 D1：竖版证书文案 ─────────────────────────────
     "cert_brand_tl": "空間主理",
@@ -195,13 +195,13 @@ TEMPLATE_MASTER_CONFIG = {
         "bg_img": "bg1.png", "color": "#1A1A1A", "align": "la",
         "include": ["title_text_cn", "title_text_eg", "date_num", "date_year_week", "date_time", "prog_label_bil", "prog_cont_cn_a", "venue_label_bil", "venue_cont_cn_a", "qr", "logo"],
         "coords": {"logo": (75, 62), "title_text_cn": (92, 235), "title_text_eg": (95, 525), "date_num": (95, 1258), "date_year_week": (95, 1212), "date_time":(95, 1350), "prog_label_bil":(92, 1495), "prog_cont_cn_a":(92, 1560), "venue_label_bil": (92, 1655), "venue_cont_cn_a": (92, 1720), "qr": (855, 1619)},
-        "fixed_text1": [{"content": "扫码预约\nScan QR code\nto reserve", "pos": (860, 1525), "font": "f_qr_text"}, {"content": "公益活动\nPublic benefit\nactivities", "pos": (860, 1755), "font": "f_qr_text"}]
+        "fixed_text1": [{"content": "扫码预约\nScan QR code\nto reserve", "pos": (860, 1525), "font": "f_qr_text"}, {"content": "公益活动\nCharity events", "pos": (860, 1755), "font": "f_qr_text"}]
     },
     "文案主导型B2": {
         "bg_img": "bg2.png", "color": "#FFFFFF", "align": "la",
         "include": ["title_text_cn", "title_text_eg", "date_num", "date_year_week", "date_time", "prog_label_bil", "prog_cont_cn_a", "venue_label_bil", "venue_cont_cn_a", "qr", "logo"],
         "coords": {"logo": (75,62), "title_text_cn": (92, 235), "title_text_eg": (95, 525), "date_num": (95, 1258), "date_year_week": (95, 1212), "date_time":(95, 1350), "prog_label_bil":(92, 1495), "prog_cont_cn_a":(92, 1560), "venue_label_bil": (92, 1655), "venue_cont_cn_a": (92, 1720), "qr": (855, 1619)},
-        "fixed_text1": [{"content": "扫码预约\nScan QR code\nto reserve", "pos": (860, 1525), "font": "f_qr_text"}, {"content": "公益活动\nPublic benefit\nactivities", "pos": (860, 1755), "font": "f_qr_text"}]
+        "fixed_text1": [{"content": "扫码预约\nScan QR code\nto reserve", "pos": (860, 1525), "font": "f_qr_text"}, {"content": "公益活动\nCharity events", "pos": (860, 1755), "font": "f_qr_text"}]
     },
     "文案主导型B3": {
         "bg_img": "bg3.png", "color": "#1A1A1A", "align": "la",
@@ -469,6 +469,19 @@ TEMPLATE_MASTER_CONFIG = {
     "认证证书型D3": _make_cert_template_config("bg_cert3.png", "#000000"),
     "认证证书型D4": _make_cert_template_config("bg_cert4.png", "#FFFFFF"),
 }
+
+# These three layouts also allow shrinking to the visible photo area.
+for _name in ("文案主导型B7", "文案主导型B8", "文案主导型B9"):
+    TEMPLATE_MASTER_CONFIG[_name]["allow_background_shrink"] = True
+
+# Keep original text anchors and drawing styles while exposing content to the editor.
+for _cfg in TEMPLATE_MASTER_CONFIG.values():
+    for _group in ("fixed_text1", "fixed_text2"):
+        for _i, _item in enumerate(_cfg.get(_group, [])):
+            _key = f"{_group}_tip_{_i}"
+            _item["key"] = _key
+            _cfg["include"].append(_key)
+            _cfg.setdefault("field_defaults", {})[_key] = _item["content"]
 
 SIZE_QR = (130, 130)
 # course_slogan：与脚本同目录；默认 slogan.png；模版可设 slogan_filename 覆盖（如 C6 的 slogan_black.png）

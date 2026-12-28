@@ -10,7 +10,10 @@ export type TemplateType = {
   preview_text_color: string;
 };
 
+export type BackgroundWindow = { x: number; y: number; width: number; height: number; allow_shrink: boolean };
+
 export type TemplateItem = {
+  background_window?: BackgroundWindow | null;
   name: string;
   color: string;
   bg_img: string;
@@ -47,7 +50,10 @@ export async function uploadFile(file: File): Promise<{ id: string; url: string 
   const form = new FormData();
   form.append("file", file);
   const res = await fetch("/api/upload", { method: "POST", body: form });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) {
+    const error = await res.json().catch(() => null);
+    throw new Error(typeof error?.detail === 'string' ? error.detail : '图片上传失败，请重试。');
+  }
   const { id } = (await res.json()) as { id: string };
   return { id, url: URL.createObjectURL(file) };
 }

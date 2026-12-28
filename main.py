@@ -785,7 +785,7 @@ elif st.session_state.step == 2:
 
     with st.sidebar:
         st.subheader("修改图片大小及位置")
-        if st.button('编辑图片', use_container_width=True, disabled=st.session_state.image_editing):
+        if st.button('调整背景', use_container_width=True, disabled=st.session_state.image_editing):
             st.session_state.image_editing = True
             st.session_state.image_revision += 1
             st.rerun()
