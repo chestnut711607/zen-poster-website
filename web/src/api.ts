@@ -1,4 +1,4 @@
-// API 层：与 zen-poster-mvp/api_server.py 对应
+import { asset, cached, render, type Layout } from './render';
 export type TemplateType = {
   name: string;
   desc: string;
@@ -31,33 +31,6 @@ export type BgRef =
 
 export type Transform = { scale: number; x: number; y: number };
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json() as Promise<T>;
-}
-
-export const fetchTemplateTypes = () => getJson<TemplateType[]>("/api/template-types");
-export const fetchTemplates = (type: string) =>
-  getJson<TemplateItem[]>(`/api/templates?type=${encodeURIComponent(type)}`);
-export const fetchDefaultCopy = () => getJson<Record<string, string>>("/api/default-copy");
-export const fetchGallery = () =>
-  getJson<{ items: GalleryItem[] }>("/api/gallery").then((d) => d.items);
-export const fetchTemplateFiles = () =>
-  getJson<Record<string, TemplateFileItem[]>>("/api/template-files");
-
-export async function uploadFile(file: File): Promise<{ id: string; url: string }> {
-  const form = new FormData();
-  form.append("file", file);
-  const res = await fetch("/api/upload", { method: "POST", body: form });
-  if (!res.ok) {
-    const error = await res.json().catch(() => null);
-    throw new Error(typeof error?.detail === 'string' ? error.detail : '图片上传失败，请重试。');
-  }
-  const { id } = (await res.json()) as { id: string };
-  return { id, url: URL.createObjectURL(file) };
-}
-
 export type RenderParams = {
   template: string;
   data: Record<string, string>;
@@ -70,48 +43,54 @@ export type RenderParams = {
   overlayOnly?: boolean;
 };
 
-function buildForm(p: RenderParams): FormData {
-  const form = new FormData();
-  form.append("template_name", p.template);
-  form.append("data_json", JSON.stringify(p.data));
-  if (p.bg?.kind === "gallery") form.append("bg_name", p.bg.name);
-  if (p.bg?.kind === "upload") form.append("bg_upload_id", p.bg.id);
-  if (p.logoId) form.append("logo_upload_id", p.logoId);
-  if (p.qrId) form.append("qr_upload_id", p.qrId);
-  form.append("transform_json", JSON.stringify(p.transform ?? { scale: 1, x: 0, y: 0 }));
-  form.append("width", String(p.width));
-  form.append("format", p.format);
-  if (p.overlayOnly) form.append("overlay_only", "true");
-  return form;
-}
+const layouts = cached(asset<Record<string,Layout[]>>,1);
+const defaults = cached(asset<Record<string,string>>,1);
+export const fetchDefaultCopy = () => defaults('defaults');
+export const fetchTemplateTypes = () => asset<TemplateType[]>('types');
+export const fetchTemplates = async (type:string) => (await layouts('layouts'))[type] ?? [];
+export const fetchGallery = () => asset<GalleryItem[]>('gallery');
+export const fetchTemplateFiles = async ():Promise<Record<string,TemplateFileItem[]>> => ({});
 
-// 渲染结果缓存：相同参数直接复用 objectURL，避免逐字预览时重复请求/闪烁
-const imageCache = new Map<string, string>();
-const CACHE_LIMIT = 60;
-
-export async function fetchRenderURL(p: RenderParams): Promise<string> {
-  const key = JSON.stringify(p);
-  const hit = imageCache.get(key);
-  if (hit) return hit;
-  const res = await fetch("/api/render", { method: "POST", body: buildForm(p) });
-  if (!res.ok) throw new Error(await res.text());
-  const url = URL.createObjectURL(await res.blob());
-  if (imageCache.size >= CACHE_LIMIT) {
-    const oldest = imageCache.keys().next().value!;
-    URL.revokeObjectURL(imageCache.get(oldest)!);
-    imageCache.delete(oldest);
+export async function uploadFile(file:File){
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)) throw Error('请选择 JPG、PNG 或 WebP 图片。');
+  if(file.size>32*1024*1024) throw Error('图片不能超过 32 MB。');
+  const url=URL.createObjectURL(file);
+  try {
+    const im=new Image();
+    im.src=url;
+    await im.decode();
+    if(im.naturalWidth*im.naturalHeight>50_000_000) throw Error('图片不能超过 5000 万像素。');
+    return {id:url,url};
+  } catch(e) {
+    URL.revokeObjectURL(url);
+    throw e instanceof DOMException?Error('无法读取这张图片，请换一张重试。'):e;
   }
-  imageCache.set(key, url);
-  return url;
 }
 
-export async function downloadPoster(p: RenderParams, filename: string): Promise<void> {
-  const res = await fetch("/api/render", { method: "POST", body: buildForm(p) });
-  if (!res.ok) throw new Error(await res.text());
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
+// Limit simultaneous canvases when opening the nine-template gallery on phones.
+let ready=Promise.resolve();
+function paint(p:RenderParams){
+  const task=ready.then(async()=>{
+    const t=Object.values(await layouts('layouts')).flat().find(t=>t.name===p.template);
+    if(!t) throw Error('模板加载失败，请重试。');
+    return render(t,{...p,data:{...await fetchDefaultCopy(),...t.field_defaults,...p.data}});
+  });
+  ready=task.then(()=>{},()=>{});
+  return task;
+}
+
+const previews=cached(async key=>paint(JSON.parse(key)),20);
+export async function fetchRenderURL(p:RenderParams){
+  const blob=await previews(JSON.stringify(p));
+  return URL.createObjectURL(blob);
+}
+export async function downloadPoster(p:RenderParams,filename:string){
+  const url=URL.createObjectURL(await paint(p));
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=filename;
+  document.body.append(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30_000);
 }

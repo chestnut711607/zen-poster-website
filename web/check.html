@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><title>海报渲染对照测试</title><style>img{width:160px}figure{display:inline-block;margin:3px}body{background:#bbb;font-family:sans-serif}</style><h2>浏览器海报测试</h2><div id="out"></div>
+<script type=module>
+import * as api from './src/api.ts';
+const out=document.querySelector('#out');
+function report(s){const p=document.createElement('div');p.innerText=s;out.append(p)}
+async function image(src){const i=new Image();i.src=src;await i.decode();return i}
+function pixels(i){const c=document.createElement('canvas');c.width=1080;c.height=1920;const ctx=c.getContext('2d');ctx.drawImage(i,0,0);const pix=ctx.getImageData(0,0,1080,1920).data;c.width=0;return pix}
+function box(a,b){
+ let left=1080,right=0,top=1920,bottom=0,n=0;
+ for(let i=0;i<a.length;i+=4){
+  const da=a[i+3]/255,db=b[i+3]/255;
+  if(Math.abs(da-db)<.09&&Math.abs(a[i]*da-b[i]*db)<24&&Math.abs(a[i+1]*da-b[i+1]*db)<24) continue;
+  let x=(i/4)%1080,y=Math.floor(i/4320);left=Math.min(x,left);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);n++;
+ } return {left,right,top,bottom,n}
+}
+try {
+const logo=await api.uploadFile(new File([await (await fetch('./brand/logo.png')).blob()],'logo.png',{type:'image/png'}))
+const gallery=await api.fetchGallery();
+const photo=gallery.find(g=>g.name==='正念球1.jpg')??gallery[0]
+const bg=await api.uploadFile(new File([await (await fetch(photo.url)).blob()],'photo.webp',{type:'image/webp'}));
+const all=Object.values(await (await fetch('./posters/layouts.json')).json()).flat()
+let done=0;
+for (const t of all){
+ const p={template:t.name,data:{},width:1080,format:'png',overlayOnly:true};
+ const a=await image(await api.fetchRenderURL(p)), b=await image('./qa-reference/'+t.code+'.png');
+ const pix=pixels(a),diff=box(pix,pixels(b));
+ const pic=await image(await api.fetchRenderURL({...p,bg:{kind:'upload',...bg},logoId:logo.id,qrId:logo.id,overlayOnly:false}));
+ if(pic.naturalWidth!==1080||pic.naturalHeight!==1920)throw Error('size');
+ const f=document.createElement('figure');f.innerHTML='<figcaption>'+t.code+' 差异 '+diff.n+' px</figcaption>';f.append(pic);out.append(f);
+ if(['C1','C2','C3','C4'].includes(t.code)){
+   const bbox=box(pix,pixels(await image(await api.fetchRenderURL({...p,logoId:logo.id}))));
+   if(!bbox.n||Math.abs(bbox.left+bbox.right-1079)>2)throw Error(t.name+' logo '+JSON.stringify(bbox));
+   f.querySelector('figcaption').innerText+=' 居中';
+ }
+ if(t.code==='C1'){
+    const change=await image(await api.fetchRenderURL({...p,data:{sched_name_cn_1:'欢迎蒋老师參與！'}}));
+    if(box(pix,pixels(change)).n<100)throw Error('copy');
+ }
+ done++;
+}
+report('通过 '+done+' 个模板，图库 '+gallery.length+' 张，Logo 居中、修改文案和本地导入均正常');
+}catch(e){report('失败 '+e.stack)}
+</script>

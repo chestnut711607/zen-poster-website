@@ -123,6 +123,9 @@ export default function App() {
   }, [syncUndoFlags]);
   const [logo, setLogo] = useState<{ id: string; url: string } | null>(null);
   const [qr, setQr] = useState<{ id: string; url: string } | null>(null);
+  useEffect(() => () => { if(bg?.kind==='upload') URL.revokeObjectURL(bg.url); }, [bg]);
+  useEffect(() => () => { if(logo) URL.revokeObjectURL(logo.url); }, [logo]);
+  useEffect(() => () => { if(qr) URL.revokeObjectURL(qr.url); }, [qr]);
   const titleStatus = getTitleStatus(copy.title_text_cn ?? '');
   const [titleNotice, setTitleNotice] = useState<string | null>(null);
   const [composingTitle, setComposingTitle] = useState<string | null>(null);
@@ -188,9 +191,13 @@ export default function App() {
   // ---- 文字层（overlay）逐字实时预览：防抖 300ms ----
   const debouncedCopy = useDebouncedValue(copy, 300);
   const [overlayUrl, setOverlayUrl] = useState<string | null>(null);
+  useEffect(() => () => { if(overlayUrl) URL.revokeObjectURL(overlayUrl); }, [overlayUrl]);
+  const [previewRetry, setPreviewRetry] = useState(0);
+  const [previewError,setPreviewError] = useState(false);
   const overlayReqRef = useRef(0);
   useEffect(() => {
-    if (!templateName || step < 3 || copy !== debouncedCopy) return;
+    if (!templateName || step !== 4 || copy !== debouncedCopy) return;
+    setPreviewError(false);
     const reqId = ++overlayReqRef.current;
     fetchRenderURL({
       template: templateName,
@@ -202,11 +209,11 @@ export default function App() {
       overlayOnly: true,
     })
       .then((url) => {
-        if (overlayReqRef.current === reqId) setOverlayUrl(url);
+        if (overlayReqRef.current === reqId) setOverlayUrl(url); else URL.revokeObjectURL(url);
       })
-      .catch(() => {});
+      .catch(() => { if (overlayReqRef.current === reqId) setPreviewError(true); });
     return () => { overlayReqRef.current += 1; };
-  }, [templateName, copy, debouncedCopy, logo, qr, step]);
+  }, [templateName, copy, debouncedCopy, logo, qr, step, previewRetry]);
 
   const pickTemplate = (name: string) => {
     const next = templateCopies[name];
@@ -390,10 +397,10 @@ export default function App() {
                 <h2>背景图片</h2>
                 {bg && <div className="zp-editor-bg-preview"><img src={bg.url} alt="当前背景" /></div>}
                 <input ref={backgroundInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void handleUploadBg(file); }} />
-                <div className="zp-editor-replace"><button className="zp-button zp-button-secondary" disabled={uploadingBg} onClick={() => backgroundInput.current?.click()}><Upload size={16} />{uploadingBg ? '上传中…' : '重新上传'}</button><button className="zp-button zp-button-secondary" disabled={uploadingBg} onClick={() => setGalleryOpen(true)}><Images size={16} />从图库更换</button></div>
+                <div className="zp-editor-replace"><button className="zp-button zp-button-secondary" disabled={uploadingBg} onClick={() => backgroundInput.current?.click()}><Upload size={16} />{uploadingBg ? '读取中…' : '重新上传'}</button><button className="zp-button zp-button-secondary" disabled={uploadingBg} onClick={() => setGalleryOpen(true)}><Images size={16} />从图库更换</button></div>
                 <div className="zp-editor-section"><h2>调整构图</h2><p>拖动预览中的图片调整位置，拖动四角调整大小。</p><div className="zp-background-scale">图片比例<span>{Math.round(transform.scale * 100)}%</span></div><button className="zp-button zp-button-primary" onClick={() => setEditing(v => !v)}>{editing ? '完成调整' : '调整图片'}</button><button className="zp-button zp-button-secondary" onClick={() => commitTransform({scale: 1, x: 0, y: 0})}><RotateCcw size={16} />恢复默认构图</button></div>
               </div>}
-              {editorTab === 'assets' && <div className="zp-editor-panel" id="editor-panel-assets" role="tabpanel" aria-labelledby="editor-tab-assets"><p className="zp-panel-intro">按需添加品牌标识和二维码，上传后同步显示在海报中。</p>
+              {editorTab === 'assets' && <div className="zp-editor-panel" id="editor-panel-assets" role="tabpanel" aria-labelledby="editor-tab-assets"><p className="zp-panel-intro">按需添加品牌标识和二维码，选择后同步显示在海报中。</p>
                 {activeTemplate.include.includes('logo') && <MiniUpload label="Logo" value={logo} onChange={setLogo} />}
                 {activeTemplate.include.includes('qr') && <MiniUpload label="二维码" value={qr} onChange={setQr} />}
                 {!activeTemplate.include.includes('logo') && !activeTemplate.include.includes('qr') && <p className="zp-panel-intro">当前模板没有 Logo 或二维码位置，可更换模板后添加。</p>}
@@ -422,7 +429,7 @@ export default function App() {
                   onEditingChange={setEditing}
                 />
               </div>
-              <p className="zp-export-note">1080 × 1920 px · PNG</p>
+              {previewError ? <button className="zp-button zp-button-secondary" onClick={()=>setPreviewRetry(i=>i+1)}>预览加载失败，点击重试</button> : <p className="zp-export-note">1080 × 1920 px · PNG</p>}
             </section>
           </div>
         )}
@@ -462,7 +469,7 @@ function MiniUpload({
       setBusy(true); setError(null);
       try { onChange(await uploadFile(file)); } catch (error) { setError(error instanceof Error ? error.message : '上传失败，请重试。'); } finally { setBusy(false); }
     }} />
-    <div className="zp-editor-replace"><button className="zp-button zp-button-secondary" disabled={busy} onClick={() => input.current?.click()}><Upload size={16} />{busy ? '上传中…' : value ? `更换${label}` : `上传${label}`}</button>{value && <button className="zp-button zp-button-secondary" disabled={busy} onClick={() => onChange(null)}><X size={16} />移除</button>}</div>
+    <div className="zp-editor-replace"><button className="zp-button zp-button-secondary" disabled={busy} onClick={() => input.current?.click()}><Upload size={16} />{busy ? '读取中…' : value ? `更换${label}` : `上传${label}`}</button>{value && <button className="zp-button zp-button-secondary" disabled={busy} onClick={() => onChange(null)}><X size={16} />移除</button>}</div>
     {error && <p role="alert" className="zp-upload-error">{error}</p>}
   </div>;
 }

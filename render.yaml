@@ -1,13 +1,12 @@
 services:
   - type: web
-    name: zen-poster-cube
-    runtime: docker
-    plan: free
-    region: singapore
-    branch: codex/mvp-poster-core
-    dockerfilePath: ./Dockerfile
-    healthCheckPath: /api/health
+    name: zen-poster-schools
+    runtime: static
+    branch: codex/poster-schools
+    rootDir: web
+    buildCommand: npm ci --no-audit --no-fund && npm run build
+    staticPublishPath: ./dist
     autoDeployTrigger: "off"
     envVars:
-      - key: MALLOC_ARENA_MAX
-        value: "2"
+      - key: NODE_VERSION
+        value: ">=22.13.0 <23"

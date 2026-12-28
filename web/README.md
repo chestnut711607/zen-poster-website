@@ -1,73 +1,20 @@
-# React + TypeScript + Vite
+# 海报设计小魔方 · 学堂版
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+以 zen-poster-website 的 codex/mvp-poster-core（3a8895f）为基础。Node 22 下运行 npm ci 和 npm run build，发布 dist 目录。无需数据库或 Python 服务。开发时使用 npm run dev。
 
-Currently, two official plugins are available:
+## 数据与使用
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+网站公开提供内置模板、图库和排版资源。使用者的照片、Logo、二维码和文案在当前浏览器内存中处理，刷新或关闭页面会丢失编辑进度。使用者须自行下载成品。导出为 1080 × 1920 PNG。支持 JPG、PNG、WebP，单张最大 32 MB、5000 万像素。建议手机端使用清晰且适度压缩的图片。
 
-## React Compiler
+## 更新素材与验证
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+静态资源在 public/posters。以原仓库根目录为参数，使用安装了原项目 requirements-api.txt 及 fonttools 的 Python 3.12 环境运行以下命令。原仓库需要先拉取 Git LFS 字体。
 
-## Expanding the ESLint configuration
+    python tools/export_assets.py ../zen-poster-mvp
+    mkdir -p qa-reference
+    python tools/references.py ../zen-poster-mvp
+    npm run dev
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+打开本机开发服务的 /check.html，查看所有模板与原 Pillow 文字层的对照结果。测试页和对照原图不随 dist 上线。修改文案后，常用字由原字体的位图绘制，扩展字按需读取，未覆盖字符使用设备字体。图集包含 42 张经缩放压缩的内置背景，原图保留在源项目。模板、字形与相应的 JSON 应整体更新。
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+此站点与旧 Streamlit 站点和 Docker 分支独立发布，更新其中一项不会改变其他站点。

@@ -3,9 +3,9 @@ import { ArrowRight, Download, ImageOff, RefreshCw } from "lucide-react";
 import type { TemplateFileItem, TemplateType } from "@/api";
 
 const PRESENTATION: Record<string, { image: string; description: string }> = {
-  文案主导型: { image: "/type-previews/copy.jpg", description: "适合活动宣传与主题分享" },
-  信息图表型: { image: "/type-previews/infographic.jpg", description: "适合课程安排与活动流程" },
-  认证证书型: { image: "/type-previews/cert.jpg", description: "适合结业、荣誉与成长记录" },
+  文案主导型: { image: "./type-previews/copy.jpg", description: "适合活动宣传与主题分享" },
+  信息图表型: { image: "./type-previews/infographic.jpg", description: "适合课程安排与活动流程" },
+  认证证书型: { image: "./type-previews/cert.jpg", description: "适合结业、荣誉与成长记录" },
 };
 
 function TypePreview({ name }: { name: string }) {
@@ -68,7 +68,7 @@ export default function TypeSelection({ types, files, loading, failed, onRetry, 
                 </span>
               </button>
               {(files[type.name]?.length ?? 0) > 0 && (
-                <a className="zp-template-download" href={`/api/template-files/${encodeURIComponent(type.name)}/download`} title={files[type.name].map((file) => file.name).join("、")}>
+                <a className="zp-template-download" href={`./template-files/${encodeURIComponent(type.name)}.zip`} title={files[type.name].map((file) => file.name).join("、")}>
                   <Download size={15} aria-hidden="true" />下载模板文件（{files[type.name].length}）
                 </a>
               )}
@@ -80,7 +80,7 @@ export default function TypeSelection({ types, files, loading, failed, onRetry, 
       {!loading && !failed && upcoming.length > 0 && (
         <div className="zp-coming-soon">{upcoming.map((type) => <p key={type.name}><span>{type.name} · 即将推出</span></p>)}</div>
       )}
-      <p className="zp-home-hint">选择类型后，可继续挑选背景和模板。</p>
+      <p className="zp-home-hint">照片和文案仅在本机处理，关闭页面前请下载海报。</p>
     </section>
   );
 }

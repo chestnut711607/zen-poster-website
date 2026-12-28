@@ -6,12 +6,13 @@ function TemplatePreview({ template, bg, copy, selected, number, onSelect }: {
   template: TemplateItem; bg: BgRef | null; copy: Record<string, string>; selected: boolean; number: string; onSelect: () => void;
 }) {
   const [result, setResult] = useState<{ key: string; url?: string; failed?: boolean } | null>(null);
+  useEffect(() => () => { if(result?.url) URL.revokeObjectURL(result.url); }, [result]);
   const [retry, setRetry] = useState(0);
   const data = Object.fromEntries(template.include.filter(key => !['logo','qr','course_slogan'].includes(key)).map(key => [key, copy[key] ?? template.field_defaults?.[key] ?? '']));
   const requestKey = JSON.stringify({ template: template.name, data, bg, width: 540, format: 'jpeg' });
   useEffect(() => {
     let cancelled = false;
-    fetchRenderURL(JSON.parse(requestKey)).then(url => { if (!cancelled) setResult({key: requestKey, url}); }).catch(() => { if (!cancelled) setResult({key: requestKey, failed: true}); });
+    fetchRenderURL(JSON.parse(requestKey)).then(url => { if (!cancelled) setResult({key: requestKey, url}); else URL.revokeObjectURL(url); }).catch(() => { if (!cancelled) setResult({key: requestKey, failed: true}); });
     return () => { cancelled = true; };
   }, [requestKey, retry]);
   const current = result?.key === requestKey ? result : null;
