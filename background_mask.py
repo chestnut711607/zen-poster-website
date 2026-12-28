@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=2)
 def _read_mask(filename, modified_ns):
     with Image.open(filename) as source:
         mask = source.convert('RGBA')
@@ -27,10 +27,17 @@ def _read_mask(filename, modified_ns):
     return mask, box
 
 
-def template_background(cfg, root):
+@lru_cache(maxsize=64)
+def _bounds(filename, modified_ns):
+    # Metadata requests only need four numbers, not 19 full-size RGBA layers.
+    return _read_mask(filename, modified_ns)[1]
+
+
+def template_background(cfg, root, *, bounds_only=False):
     filename = Path(root) / cfg.get('bg_img', '')
     try:
-        mask, box = _read_mask(str(filename), filename.stat().st_mtime_ns)
+        key = (str(filename), filename.stat().st_mtime_ns)
+        mask, box = (None, _bounds(*key)) if bounds_only else _read_mask(*key)
     except (OSError, ValueError):
         return None, None
     if box is None:

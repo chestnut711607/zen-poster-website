@@ -45,6 +45,9 @@ def check(base):
     diff = ImageChops.difference(render(), render(logo_upload_id=uploaded["id"]))
     left, top, right, _ = diff.getbbox()
     assert abs(left + right - 1080) <= 2 and top >= 1800
+    photo = max(gallery, key=lambda item: item["width"] * item["height"])
+    assert fetch(quote(photo["thumb"])).startswith(b"\xff\xd8")
+    assert render().getbbox() is not None
     print(f"OK: {len(templates)} templates, {len(gallery)} photos, C1 logo centered, PNG 1080x1920")
 
 

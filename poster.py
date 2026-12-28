@@ -282,10 +282,19 @@ def _template_field_default(cfg, key, fallback_dict):
     return fallback_dict.get(key, "")
 
 
-def background_image(source):
+def background_image(source, *, target_size=None, zoom=1):
     if hasattr(source, 'seek'):
         source.seek(0)
-    return ImageOps.exif_transpose(Image.open(source)).convert('RGBA')
+    img = Image.open(source)
+    if target_size and img.format == 'JPEG':
+        # Decode only the resolution needed to fill the canvas at this zoom.
+        if img.getexif().get(274) in (5, 6, 7, 8):
+            target_size = target_size[::-1]
+        img.draft('RGB', tuple(max(1, int(v * max(1, zoom))) for v in target_size))
+    ImageOps.exif_transpose(img, in_place=True)
+    if target_size and img.mode == 'RGB':
+        return img
+    return img if img.mode == 'RGBA' else img.convert('RGBA')
 
 
 def constrain_background(transform, image_size, window, size=(1080, 1920)):
@@ -302,8 +311,8 @@ def constrain_background(transform, image_size, window, size=(1080, 1920)):
 
 
 def render_background(source, transform=None, size=(1080, 1920), window=None):
-    img = background_image(source)
     transform = transform or {}
+    img = background_image(source, target_size=size, zoom=float(transform.get('scale', 1)))
     if window:
         transform = constrain_background(transform, img.size, window, size)
     zoom = max(0.0001, min(5.0, float(transform.get('scale', 1))))
@@ -314,9 +323,9 @@ def render_background(source, transform=None, size=(1080, 1920), window=None):
     # Inverse mapping avoids allocating a huge image when a photo is enlarged.
     layer = img.transform(size, Image.Transform.AFFINE,
                           (1 / ratio, 0, -x / ratio, 0, 1 / ratio, -y / ratio),
-                          resample=Image.Resampling.BICUBIC)
+                          resample=Image.Resampling.BICUBIC, fillcolor="white")
     canvas = Image.new('RGBA', size, 'white')
-    canvas.alpha_composite(layer)
+    canvas.alpha_composite(layer if layer.mode == 'RGBA' else layer.convert('RGBA'))
     return canvas
 
 

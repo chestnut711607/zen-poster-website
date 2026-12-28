@@ -33,7 +33,7 @@ BG_DIR = ROOT / "assets" / "backgrounds"
 UPLOAD_DIR = Path(tempfile.gettempdir()) / "zen_poster_uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 # A template grid requests several full-resolution photos at once.
-IMAGE_SLOTS = BoundedSemaphore(2)
+IMAGE_SLOTS = BoundedSemaphore(1)
 MAX_UPLOAD_BYTES = 32 * 1024 * 1024
 UPLOAD_TTL = 24 * 60 * 60
 
@@ -96,7 +96,7 @@ def templates(type_name: Annotated[str | None, Query(alias="type")] = None) -> l
             "bg_img": TEMPLATE_MASTER_CONFIG[name].get("bg_img"),
             "include": TEMPLATE_MASTER_CONFIG[name].get("include", []),
             "field_defaults": TEMPLATE_MASTER_CONFIG[name].get("field_defaults", {}),
-            "background_window": template_background(TEMPLATE_MASTER_CONFIG[name], ROOT)[1],
+            "background_window": template_background(TEMPLATE_MASTER_CONFIG[name], ROOT, bounds_only=True)[1],
         }
         for name in names
         if name in TEMPLATE_MASTER_CONFIG
@@ -137,9 +137,9 @@ def gallery() -> dict:
 @lru_cache(maxsize=256)
 def _thumb_bytes(name: str) -> bytes:
     path = BG_DIR / name
-    img = Image.open(path)
-    img = ImageOps.exif_transpose(img).convert("RGB")
-    img.thumbnail((480, 480), Image.Resampling.LANCZOS)
+    with Image.open(path) as original:
+        original.thumbnail((480, 480), Image.Resampling.LANCZOS)
+        img = ImageOps.exif_transpose(original).convert("RGB")
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=82)
     return buf.getvalue()
@@ -258,7 +258,7 @@ def _resolve_ref(kind: str, ref: str | None) -> str | None:
 
 # ---------------------------------------------------------------- 渲染
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=10)
 def _render_cached(template_name: str, data_tuple: tuple, bg_path: str | None,
                    logo_path: str | None, qr_path: str | None,
                    transform_tuple: tuple, width: int, fmt: str,

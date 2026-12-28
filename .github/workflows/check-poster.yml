@@ -18,7 +18,7 @@ jobs:
         run: docker build -t zen-poster .
       - name: Verify the running container
         run: |
-          docker run -d --name poster -e PORT=8123 zen-poster
+          docker run -d --memory=512m --memory-swap=512m --name poster -e PORT=8123 zen-poster
           trap 'docker logs poster' EXIT
           docker cp tests/smoke_deploy.py poster:/tmp/smoke_deploy.py
           for i in {1..30}; do
